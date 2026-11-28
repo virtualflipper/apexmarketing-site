@@ -578,21 +578,12 @@ function adminInit() {
 }
 function adminLogin(err) {
   bar('');
-  h('<h1>ניהול צילומים</h1><p class="sub">כניסה מורשית בלבד</p><form class="card" data-submit="adminDoLogin()">' +
-    '<label style="margin-top:0" for="apw">סיסמה</label><input id="apw" type="password" autocomplete="current-password">' +
-    '<div class="row" style="margin-top:14px"><button class="btn" id="alg">כניסה</button></div></form>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
-    '<div id="gad" class="hide" style="margin-top:16px"></div>');
-  document.getElementById('apw').focus();
+  h('<h1>ניהול צילומים</h1><p class="sub">כניסה מורשית בלבד, עם חשבון ה Google של בר</p>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
+    '<div class="card"><div id="gad" style="min-height:44px"><span class="muted">טוען את הכניסה עם Google...</span></div></div>');
   gButton(document.getElementById('gad'), function (cred) {
     loading();
     call('adminGoogle', { idToken: cred }).then(function (r) { sstore('apex_adm', r.token); AUTH = { token: r.token }; adminInit(); }).catch(function (e) { if (e.message) adminLogin(e.message); });
   });
-}
-function adminDoLogin() {
-  var pw = document.getElementById('apw').value, b = document.getElementById('alg'); b.disabled = true; b.textContent = 'בודק...';
-  call('adminLogin', { password: pw }).then(function (r) { sstore('apex_adm', r.token); AUTH = { token: r.token }; adminInit(); })
-    .catch(function (e) { adminLogin(e.message); });
-  return false;
 }
 function adminLogout() { call('adminLogout').catch(function () {}); sstore('apex_adm', null); AUTH = {}; try { google.accounts.id.disableAutoSelect(); } catch (e) {} adminLogin(); }
 function adminRender(msg) {
@@ -751,10 +742,7 @@ function adminConf() {
     '<div><label style="margin-top:0">מרווח בין צילומים של אותו צלם (דקות)</label><input id="k_bufferMinutes" inputmode="numeric" value="' + esc(c.bufferMinutes) + '"></div></div>' +
     '<div class="two"><div><label>אפשר לקבוע החל מעוד (ימים)</label><input id="k_leadDays" inputmode="numeric" value="' + esc(c.leadDays) + '"></div>' +
     '<div><label>כמה ימים קדימה לקוחות רואים</label><input id="k_horizonDays" inputmode="numeric" value="' + esc(c.horizonDays) + '"></div></div>' +
-    '<div class="row" style="margin-top:14px"><button class="btn sm" data-click="saveConf()">שמירה</button></div></div>' +
-    '<h2>החלפת סיסמה</h2><div class="card"><div class="two"><div><label style="margin-top:0">סיסמה נוכחית</label><input id="pw_cur" type="password" autocomplete="current-password"></div>' +
-    '<div><label style="margin-top:0">סיסמה חדשה (10 תווים לפחות)</label><input id="pw_new" type="password" autocomplete="new-password"></div></div>' +
-    '<div class="row" style="margin-top:14px"><button class="btn sm" data-click="changePw()">החלפה</button></div></div>';
+    '<div class="row" style="margin-top:14px"><button class="btn sm" data-click="saveConf()">שמירה</button></div></div>';
 }
 function adminCall(action, payload, msg) { loading(); call(action, payload).then(function (d) { A.d = d; adminRender(msg); window.scrollTo(0, 0); }).catch(function (e) { if (!e.message) return; adminRender(); alertBox(e.message); }); }
 function reassign(id, pid) { var n = A.d.team.filter(function (t) { return t.id === pid; })[0]; if (!confirm('להעביר את הצילום ל' + n.name + '? הוא יקבל התראה')) return adminRender(); adminCall('reassign', { id: id, photographerId: pid }, 'הצילום הועבר ל' + n.name); }
@@ -763,10 +751,6 @@ function savePerson(id) {
   var g = function (p) { var el = document.getElementById(p + '_' + id); return el ? el.value : ''; };
   var act = document.getElementById('a_' + id);
   adminCall('savePhotographer', { id: id === 'new' ? '' : id, name: g('n'), pin: g('c'), email: g('e'), phone: g('p'), active: act && !act.checked ? 'לא' : 'כן' }, 'נשמר');
-}
-function changePw() {
-  call('adminPassword', { current: document.getElementById('pw_cur').value, next: document.getElementById('pw_new').value })
-    .then(function (r) { if (r && r.token) { sstore('apex_adm', r.token); AUTH = { token: r.token }; } adminRender('הסיסמה הוחלפה. כל שאר החיבורים נותקו'); window.scrollTo(0, 0); }).catch(function (e) { alertBox(e.message); });
 }
 function saveConf() { var p = {}; ['durationHours', 'bufferMinutes', 'leadDays', 'horizonDays'].forEach(function (k) { p[k] = document.getElementById('k_' + k).value.trim(); }); adminCall('saveConf', p, 'ההגדרות נשמרו'); }
 
@@ -781,7 +765,7 @@ var ACTS = { pickDate: pickDate, pickStart: pickStart, submitBooking: submitBook
   pickFiles: pickFiles, removeFile: removeFile, mineFiles: mineFiles, calNav: calNav, calTap: calTap, calWeekday: calWeekday, calMonthAll: calMonthAll, calClear: calClear, calHour: calHour, calApply: calApply,
   assignReq: assignReq, closeReqAdmin: closeReqAdmin, aCalNav: aCalNav, aCalDay: aCalDay, aBookFor: aBookFor, copy: copy, setTab: setTab, reassign: reassign,
   cancelShoot: cancelShoot, forgetClient: forgetClient, openCancel: openCancel, doClientCancel: doClientCancel, loadSlots: loadSlots,
-  teamOpenCancel: teamOpenCancel, doTeamCancel: doTeamCancel, clientLogout: clientLogout, clientToGoogle: clientToGoogle, clientGuest: clientGuest, teamWelcome: teamWelcome, adminEditAvail: adminEditAvail, adminBack: adminBack, adminDoBook: adminDoBook, savePerson: savePerson, saveConf: saveConf, changePw: changePw, adminLogout: adminLogout, reloadPage: reloadPage, adminDoLogin: adminDoLogin };
+  teamOpenCancel: teamOpenCancel, doTeamCancel: doTeamCancel, clientLogout: clientLogout, clientToGoogle: clientToGoogle, clientGuest: clientGuest, teamWelcome: teamWelcome, adminEditAvail: adminEditAvail, adminBack: adminBack, adminDoBook: adminDoBook, savePerson: savePerson, saveConf: saveConf, adminLogout: adminLogout, reloadPage: reloadPage };
 function runAct(el, code) {
   var m = /^(\w+)\(([\s\S]*)\)$/.exec(code || ''); if (!m || !Object.prototype.hasOwnProperty.call(ACTS, m[1])) return;
   var args = [], re = /'((?:[^'\\]|\\.)*)'|(this\.value)|(this)/g, x;
