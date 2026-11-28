@@ -1,4 +1,12 @@
 /book-site/* https://book.apexmarketing.co.il/:splat 301
+/book/clients https://book.apexmarketing.co.il/ 301
+/book/clients.html https://book.apexmarketing.co.il/ 301
+/book/clients/ https://book.apexmarketing.co.il/ 301
+/book/videographer https://book.apexmarketing.co.il/team 301
+/book/videographer.html https://book.apexmarketing.co.il/team 301
+/book/videographer/ https://book.apexmarketing.co.il/team 301
+/adminmanage https://book.apexmarketing.co.il/admin 301
+/adminmanage.html https://book.apexmarketing.co.il/admin 301
 /blog.html /שיווק-לעולם-הרכב 301
 /blog /שיווק-לעולם-הרכב 301
 /blog-1.html /שיווק-לסוכנויות-רכב 301
