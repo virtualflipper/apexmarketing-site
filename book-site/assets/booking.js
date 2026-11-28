@@ -641,7 +641,24 @@ function adminDays() {
   d.avail.forEach(function (a) { if (names[a.photographerId] && (d.team.filter(function (t) { return t.id === a.photographerId; })[0] || {}).active !== 'לא') day(a.date).av.push({ id: a.photographerId, name: names[a.photographerId], from: a.from, to: a.to }); });
   d.bookings.forEach(function (x) { if (x.status === 'פעיל') day(x.date).bk.push(x); });
   (d.requests || []).forEach(function (r) { day(r.date).rq.push(r); });
-  Object.keys(out).forEach(function (k) { out[k].av.sort(function (x, y) { return x.from < y.from ? -1 : 1; }); out[k].bk.sort(function (x, y) { return x.start < y.start ? -1 : 1; }); });
+  // what is really left for each photographer: the hours he marked, minus his shoots that day (with the gap between shoots)
+  var buf = Number(d.conf.bufferMinutes) || 0;
+  Object.keys(out).forEach(function (k) {
+    var o = out[k], ids = {};
+    o.av.sort(function (x, y) { return x.from < y.from ? -1 : 1; }); o.bk.sort(function (x, y) { return x.start < y.start ? -1 : 1; });
+    o.av.forEach(function (a) {
+      var segs = [[toM(a.from), toM(a.to)]];
+      o.bk.forEach(function (b) {
+        if (b.photographerId !== a.id) return;
+        var bs = toM(b.start) - buf, be = toM(b.end) + buf, nx = [];
+        segs.forEach(function (g) { if (be <= g[0] || bs >= g[1]) return nx.push(g); if (bs > g[0]) nx.push([g[0], bs]); if (be < g[1]) nx.push([be, g[1]]); });
+        segs = nx;
+      });
+      a.free = segs.filter(function (g) { return g[1] - g[0] >= 60; });
+      if (a.free.length) ids[a.id] = 1;
+    });
+    o.nfree = Object.keys(ids).length;
+  });
   return out;
 }
 function adminAvail() {
@@ -655,10 +672,10 @@ function adminAvail() {
   html += WD.map(function (w) { return '<div class="wd">' + w + '</div>'; }).join('');
   for (var i = 0; i < dow(md[0]); i++) html += '<div class="cd blank"></div>';
   md.forEach(function (k) {
-    var x = days[k] || { av: [], bk: [], rq: [] }, past = k < d.today;
-    var cls = 'cd' + (past ? ' past' : '') + (x.av.length && !past ? ' av' : '') + (k === A.day ? ' sel' : '') + (k === d.today ? ' today' : '');
+    var x = days[k] || { av: [], bk: [], rq: [] }, past = k < d.today, nf = x.nfree || 0;
+    var cls = 'cd' + (past ? ' past' : '') + (nf && !past ? ' av' : '') + (k === A.day ? ' sel' : '') + (k === d.today ? ' today' : '');
     html += '<button class="' + cls + '" data-click="aCalDay(\'' + k + '\')"><b>' + Number(k.slice(8)) + '</b>' +
-      (x.av.length && !past ? '<small>' + (x.av.length === 1 ? '1 פנוי' : x.av.length + ' פנויים') + '</small>' : '') +
+      (x.av.length && !past ? '<small>' + (nf ? (nf === 1 ? '1 פנוי' : nf + ' פנויים') : 'מלא') + '</small>' : '') +
       ((x.bk.length || x.rq.length) ? '<small class="ic">' + (x.bk.length ? '📸' + x.bk.length : '') + (x.rq.length ? ' ⏳' + x.rq.length : '') + '</small>' : '') + '</button>';
   });
   html += '</div><div class="legend"><span class="l-av">צלמים פנויים</span><span>📸 צילומים שנקבעו</span><span>⏳ בקשות לקוחות</span></div></div>';
@@ -667,11 +684,12 @@ function adminAvail() {
   var x = days[A.day] || { av: [], bk: [], rq: [] }, freeIds = x.av.map(function (a) { return a.id; });
   var notMarked = team.filter(function (t) { return freeIds.indexOf(t.id) < 0; }).map(function (t) { return esc(t.name); });
   html += '<h2 id="aday">יום ' + DAYS[dow(A.day)] + ' ' + dm(A.day) + '</h2>';
-  html += '<div class="card"><b>צלמים שסימנו שהם פנויים</b>' + (x.av.length ? '<div class="dlist">' + x.av.map(function (a) {
+  html += '<div class="card"><b>צלמים שסימנו שהם פנויים</b>' + (x.av.length ? '<span class="muted small"> · ' + (x.nfree ? (x.nfree === 1 ? 'צלם אחד עדיין פנוי' : x.nfree + ' צלמים עדיין פנויים') : 'כולם תפוסים') + '</span>' : '') + (x.av.length ? '<div class="dlist">' + x.av.map(function (a) {
     var full = a.from === (d.conf.dayStart || '07:00') && a.to === (d.conf.dayEnd || '21:00');
     var busy = x.bk.filter(function (b) { return b.photographerId === a.id; }).map(function (b) { return 'צילום ב ' + esc(b.start); });
-    return '<div><span>📸 ' + esc(a.name) + (busy.length ? ' <span class="badge">' + busy.join(', ') + '</span>' : '') + '</span><span class="muted">' + (full ? 'כל היום' : esc(a.from) + ' עד ' + esc(a.to)) + '</span>' +
-      (A.day >= d.today ? '<button class="btn sm" data-click="aBookFor(\'' + esc(a.id) + '\')">קביעת צילום</button>' : '') + '</div>';
+    var left = a.free.map(function (g) { return hm(g[0]) + ' עד ' + hm(g[1]); }).join(', ');
+    return '<div><span>📸 ' + esc(a.name) + (busy.length ? ' <span class="badge">' + busy.join(', ') + '</span>' : '') + '</span><span class="muted">' + (busy.length ? (left ? 'נשאר פנוי ' + left : 'תפוס, לא נשאר זמן פנוי') : (full ? 'כל היום' : esc(a.from) + ' עד ' + esc(a.to))) + '</span>' +
+      (A.day >= d.today && a.free.length ? '<button class="btn sm" data-click="aBookFor(\'' + esc(a.id) + '\')">קביעת צילום</button>' : '') + '</div>';
   }).join('') + '</div>' : '<p class="muted" style="margin:6px 0 0">אף צלם לא סימן את היום הזה</p>') +
     (notMarked.length && x.av.length ? '<p class="muted small" style="margin:8px 0 0">לא סימנו: ' + notMarked.join(', ') + '</p>' : '') + '</div>';
   html += '<div class="card"><b>לקוחות שקבעו ביום הזה</b>' + (x.bk.length ? '<div class="dlist">' + x.bk.map(function (b) {
@@ -688,10 +706,8 @@ function adminAvail() {
 }
 /* from the day panel: open the booking form already filled with this photographer, day and his free hours */
 function aBookFor(pid) {
-  var x = adminDays()[A.day] || { av: [], bk: [] }, a = x.av.filter(function (v) { return v.id === pid; })[0]; if (!a) return;
-  var s = toM(a.from), e = toM(a.to);
-  x.bk.forEach(function (b) { if (b.photographerId === pid && toM(b.start) <= s && toM(b.end) > s) s = toM(b.end) + 60; });
-  s = Math.ceil(s / 30) * 30;
+  var x = adminDays()[A.day] || { av: [], bk: [] }, a = x.av.filter(function (v) { return v.id === pid && v.free.length; })[0]; if (!a) return;
+  var s = Math.ceil(a.free[0][0] / 30) * 30, e = a.free[0][1];
   var dur = Math.max(1, Math.min(Number(A.d.conf.durationHours) || 7, (e - s) / 60));
   A.prefill = { date: A.day, start: hm(s), dur: String(Math.round(dur * 2) / 2), ph: pid, name: a.name };
   A.tab = 'newbook'; adminRender(); window.scrollTo(0, 0);
