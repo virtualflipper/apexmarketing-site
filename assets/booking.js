@@ -679,7 +679,8 @@ function adminAvail() {
   html += '<div class="card"><b>צלמים שסימנו שהם פנויים</b>' + (x.av.length ? '<div class="dlist">' + x.av.map(function (a) {
     var full = a.from === (d.conf.dayStart || '07:00') && a.to === (d.conf.dayEnd || '21:00');
     var busy = x.bk.filter(function (b) { return b.photographerId === a.id; }).map(function (b) { return 'צילום ב ' + esc(b.start); });
-    return '<div><span>📸 ' + esc(a.name) + (busy.length ? ' <span class="badge">' + busy.join(', ') + '</span>' : '') + '</span><span class="muted">' + (full ? 'כל היום' : esc(a.from) + ' עד ' + esc(a.to)) + '</span></div>';
+    return '<div><span>📸 ' + esc(a.name) + (busy.length ? ' <span class="badge">' + busy.join(', ') + '</span>' : '') + '</span><span class="muted">' + (full ? 'כל היום' : esc(a.from) + ' עד ' + esc(a.to)) + '</span>' +
+      (A.day >= d.today ? '<button class="btn sm" data-click="aBookFor(\'' + esc(a.id) + '\')">קביעת צילום</button>' : '') + '</div>';
   }).join('') + '</div>' : '<p class="muted" style="margin:6px 0 0">אף צלם לא סימן את היום הזה</p>') +
     (notMarked.length && x.av.length ? '<p class="muted small" style="margin:8px 0 0">לא סימנו: ' + notMarked.join(', ') + '</p>' : '') + '</div>';
   html += '<div class="card"><b>לקוחות שקבעו ביום הזה</b>' + (x.bk.length ? '<div class="dlist">' + x.bk.map(function (b) {
@@ -694,18 +695,29 @@ function adminAvail() {
   }).join('') + '</div>';
   return html;
 }
+/* from the day panel: open the booking form already filled with this photographer, day and his free hours */
+function aBookFor(pid) {
+  var x = adminDays()[A.day] || { av: [], bk: [] }, a = x.av.filter(function (v) { return v.id === pid; })[0]; if (!a) return;
+  var s = toM(a.from), e = toM(a.to);
+  x.bk.forEach(function (b) { if (b.photographerId === pid && toM(b.start) <= s && toM(b.end) > s) s = toM(b.end) + 60; });
+  s = Math.ceil(s / 30) * 30;
+  var dur = Math.max(1, Math.min(Number(A.d.conf.durationHours) || 7, (e - s) / 60));
+  A.prefill = { date: A.day, start: hm(s), dur: String(Math.round(dur * 2) / 2), ph: pid, name: a.name };
+  A.tab = 'newbook'; adminRender(); window.scrollTo(0, 0);
+}
 function aCalNav(k) { A.month = shiftMonth(A.month, Number(k)); var y = window.scrollY; adminRender(); window.scrollTo(0, y); }
 function aCalDay(k) { A.day = k; var y = window.scrollY; adminRender(); window.scrollTo(0, y); var el = document.getElementById('aday'); if (el && el.getBoundingClientRect().top > window.innerHeight - 120) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function adminEditAvail(pid) { loading(); call('adminTeamAvail', { photographerId: pid }).then(function (d) { teamLoaded(d, pid); window.scrollTo(0, 0); }).catch(function (e) { if (e.message) { adminRender(); alertBox(e.message); } }); }
 function adminBack() { T = {}; A.tab = 'avail'; adminInit(); }
 function adminNewBook() {
-  var d = A.d, c = d.conf, act = d.team.filter(function (t) { return t.active !== 'לא'; });
-  var opts = times('06:00', '22:00', 30).map(function (o) { return '<option' + (o === '09:00' ? ' selected' : '') + '>' + o + '</option>'; }).join('');
-  return '<div class="card"><p class="muted small" style="margin:0 0 6px">קביעה בשם לקוח. אפשר כל תאריך ושעה, גם בלי שהצלם סימן זמינות.</p>' +
-    '<div class="two"><div><label>תאריך *</label><input id="nb_date" type="date" min="' + d.today + '" value="' + addDays(d.today, 1) + '"></div>' +
+  var d = A.d, c = d.conf, act = d.team.filter(function (t) { return t.active !== 'לא'; }), pf = A.prefill || {}; A.prefill = null;
+  var st = pf.start || '09:00';
+  var opts = times('06:00', '22:00', 30).map(function (o) { return '<option' + (o === st ? ' selected' : '') + '>' + o + '</option>'; }).join('');
+  return '<div class="card">' + (pf.name ? '<div class="okbox" style="margin:0 0 10px">קביעת צילום ל' + esc(pf.name) + ' ביום ' + DAYS[dow(pf.date)] + ' ' + dm(pf.date) + '. מלא את פרטי הלקוח ולחץ קביעה.</div>' : '<p class="muted small" style="margin:0 0 6px">קביעה בשם לקוח. אפשר כל תאריך ושעה, גם בלי שהצלם סימן זמינות.</p>') +
+    '<div class="two"><div><label>תאריך *</label><input id="nb_date" type="date" min="' + d.today + '" value="' + (pf.date || addDays(d.today, 1)) + '"></div>' +
     '<div><label>שעת התחלה *</label><select id="nb_start">' + opts + '</select></div></div>' +
-    '<div class="two"><div><label>משך (שעות)</label><input id="nb_dur" inputmode="decimal" value="' + esc(c.durationHours) + '"></div>' +
-    '<div><label>צלם</label><select id="nb_ph"><option value="auto">אוטומטי (מי שפנוי לפי הזמינות)</option>' + act.map(function (t) { return '<option value="' + t.id + '">' + esc(t.name) + '</option>'; }).join('') + '</select></div></div>' +
+    '<div class="two"><div><label>משך (שעות)</label><input id="nb_dur" inputmode="decimal" value="' + esc(pf.dur || c.durationHours) + '"></div>' +
+    '<div><label>צלם</label><select id="nb_ph"><option value="auto">אוטומטי (מי שפנוי לפי הזמינות)</option>' + act.map(function (t) { return '<option value="' + t.id + '"' + (t.id === pf.ph ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div></div>' +
     '<label>שם העסק *</label><input id="nb_business">' +
     '<div class="two"><div><label>איש קשר *</label><input id="nb_contact"></div><div><label>טלפון *</label><input id="nb_phone" type="tel"></div></div>' +
     '<label>כתובת הצילום *</label><input id="nb_address">' +
@@ -767,7 +779,7 @@ function reloadPage() { location.reload(); }
 var ACTS = { pickDate: pickDate, pickStart: pickStart, submitBooking: submitBooking, teamPin: teamPin, teamNames: teamNames, teamLogout: teamLogout,
   teamSave: teamSave, openReq: openReq, closeReq: closeReq, submitReq: submitReq, backHome: backHome, openTake: openTake, doTake: doTake,
   pickFiles: pickFiles, removeFile: removeFile, mineFiles: mineFiles, calNav: calNav, calTap: calTap, calWeekday: calWeekday, calMonthAll: calMonthAll, calClear: calClear, calHour: calHour, calApply: calApply,
-  assignReq: assignReq, closeReqAdmin: closeReqAdmin, aCalNav: aCalNav, aCalDay: aCalDay, copy: copy, setTab: setTab, reassign: reassign,
+  assignReq: assignReq, closeReqAdmin: closeReqAdmin, aCalNav: aCalNav, aCalDay: aCalDay, aBookFor: aBookFor, copy: copy, setTab: setTab, reassign: reassign,
   cancelShoot: cancelShoot, forgetClient: forgetClient, openCancel: openCancel, doClientCancel: doClientCancel, loadSlots: loadSlots,
   teamOpenCancel: teamOpenCancel, doTeamCancel: doTeamCancel, clientLogout: clientLogout, clientToGoogle: clientToGoogle, clientGuest: clientGuest, teamWelcome: teamWelcome, adminEditAvail: adminEditAvail, adminBack: adminBack, adminDoBook: adminDoBook, savePerson: savePerson, saveConf: saveConf, changePw: changePw, adminLogout: adminLogout, reloadPage: reloadPage, adminDoLogin: adminDoLogin };
 function runAct(el, code) {
